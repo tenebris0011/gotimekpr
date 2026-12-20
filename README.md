@@ -31,7 +31,7 @@ then honestly, it's fine and I'll be proud how smart he is. But until that day c
 ## Requirements
 
 - Linux with a GNOME or KDE desktop environment
-- Go 1.26+ (to build from source)
+- Go 1.26.12+ (to build from source)
 - D-Bus session bus
 
 ## Build

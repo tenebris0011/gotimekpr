@@ -221,7 +221,7 @@ $("logs").addEventListener("submit", async (e) => {
       const { done, value } = await reader.read();
       if (done) break;
       const atEnd = output.scrollHeight - output.scrollTop - output.clientHeight < 30;
-      output.append(value);
+      output.insertAdjacentText("beforeend", value);
       if (atEnd) output.scrollTop = output.scrollHeight;
     }
     if (!output.textContent) output.textContent = "No logs yet.";

@@ -18,8 +18,8 @@ var (
 	buildDate = "unknown"
 )
 
-var runCmd = func(ctx context.Context, name string, args ...string) error {
-	cmd := exec.CommandContext(ctx, name, args...)
+// runCmd runs cmd and shows its output in the terminal.
+func runCmd(cmd *exec.Cmd) error {
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	return cmd.Run()

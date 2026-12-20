@@ -33,19 +33,20 @@ type daemonOptions struct {
 	NoLogout bool `json:"noLogout"`
 }
 
-func systemctl(ctx context.Context, args ...string) (string, error) {
-	out, err := exec.CommandContext(ctx, "systemctl", append([]string{"--user"}, args...)...).CombinedOutput()
+// run returns the output of cmd, or an error that includes it.
+func run(cmd *exec.Cmd) (string, error) {
+	out, err := cmd.CombinedOutput()
 	if err != nil {
 		if msg := strings.TrimSpace(string(out)); msg != "" {
-			return "", fmt.Errorf("systemctl %s: %s", args[0], msg)
+			return "", fmt.Errorf("%s: %s", strings.Join(cmd.Args, " "), msg)
 		}
-		return "", fmt.Errorf("systemctl %s: %w", args[0], err)
+		return "", fmt.Errorf("%s: %w", strings.Join(cmd.Args, " "), err)
 	}
 	return string(out), nil
 }
 
 func serviceStatus(ctx context.Context) ServiceStatus {
-	out, err := systemctl(ctx, "show", serviceName, "--property=LoadState,ActiveState,Environment")
+	out, err := run(exec.CommandContext(ctx, "systemctl", "--user", "show", serviceName, "--property=LoadState,ActiveState,Environment"))
 	if err != nil {
 		return ServiceStatus{State: "unavailable", Error: err.Error()}
 	}
@@ -102,9 +103,9 @@ func saveDaemonOptions(ctx context.Context, opts daemonOptions) error {
 		return err
 	}
 
-	if _, err := systemctl(ctx, "daemon-reload"); err != nil {
+	if _, err := run(exec.CommandContext(ctx, "systemctl", "--user", "daemon-reload")); err != nil {
 		return err
 	}
-	_, err = systemctl(ctx, "try-restart", serviceName)
+	_, err = run(exec.CommandContext(ctx, "systemctl", "--user", "try-restart", serviceName))
 	return err
 }

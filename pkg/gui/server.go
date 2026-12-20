@@ -297,16 +297,23 @@ func (s *Server) handleDaemonOptions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDaemonAction(w http.ResponseWriter, r *http.Request) {
-	action := r.PathValue("action")
-	switch action {
-	case "start", "stop", "restart":
+	// A closed tab must not interrupt a change halfway.
+	ctx := context.WithoutCancel(r.Context())
+	var cmd *exec.Cmd
+	switch action := r.PathValue("action"); action {
+	case "start":
+		cmd = exec.CommandContext(ctx, "systemctl", "--user", "start", serviceName)
+	case "stop":
+		cmd = exec.CommandContext(ctx, "systemctl", "--user", "stop", serviceName)
+	case "restart":
+		cmd = exec.CommandContext(ctx, "systemctl", "--user", "restart", serviceName)
 	default:
 		writeError(w, http.StatusNotFound, fmt.Errorf("unknown action: %s", action))
 		return
 	}
 	s.serviceMu.Lock()
 	defer s.serviceMu.Unlock()
-	_, err := systemctl(context.WithoutCancel(r.Context()), action, serviceName)
+	_, err := run(cmd)
 	finish(w, err)
 }
 
@@ -335,13 +342,12 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("lines must be between 1 and %d", maxLogLines))
 		return
 	}
-	args := []string{"--user", "-u", serviceName, "--no-pager", "-n", strconv.Itoa(lines)}
+	cmd := exec.CommandContext(r.Context(), "journalctl", "--user", "-u", serviceName, "--no-pager", "-n", strconv.Itoa(lines))
 	if r.URL.Query().Get("follow") == "true" {
-		args = append(args, "-f")
+		cmd.Args = append(cmd.Args, "-f")
 	}
 
 	out := &flushWriter{w: w, rc: http.NewResponseController(w)}
-	cmd := exec.CommandContext(r.Context(), "journalctl", args...)
 	cmd.Stdout = out
 	cmd.Stderr = out
 	if err := cmd.Start(); err != nil {

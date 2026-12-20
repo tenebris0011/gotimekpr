@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 
 	_ "embed"
@@ -83,7 +84,7 @@ func copySystemdService() error {
 func install(ctx context.Context) error {
 	// stop the service if it's already running, ignore errors since it might not be installed yet
 	slog.Info("stopping gotimekpr.service if it's already running")
-	_ = runCmd(ctx, "systemctl", "--user", "stop", "gotimekpr.service")
+	_ = runCmd(exec.CommandContext(ctx, "systemctl", "--user", "stop", "gotimekpr.service"))
 
 	slog.Info("copying executable to local bin directory")
 	if err := copyBin(); err != nil {
@@ -96,12 +97,12 @@ func install(ctx context.Context) error {
 	}
 
 	slog.Info("reloading systemd user daemon")
-	if err := runCmd(ctx, "systemctl", "--user", "daemon-reload"); err != nil {
+	if err := runCmd(exec.CommandContext(ctx, "systemctl", "--user", "daemon-reload")); err != nil {
 		return err
 	}
 
 	slog.Info("enabling and starting gotimekpr.service")
-	if err := runCmd(ctx, "systemctl", "--user", "enable", "--now", "gotimekpr.service"); err != nil {
+	if err := runCmd(exec.CommandContext(ctx, "systemctl", "--user", "enable", "--now", "gotimekpr.service")); err != nil {
 		return err
 	}
 

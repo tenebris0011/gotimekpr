@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"os/exec"
 	"strconv"
 
 	"github.com/urfave/cli/v3"
@@ -27,11 +28,11 @@ func cmdLogs() *cli.Command {
 		},
 		Action: func(ctx context.Context, c *cli.Command) error {
 			fmt.Println("Showing daemon logs. Use Ctrl+C to stop.")
-			args := []string{"--user", "-u", "gotimekpr.service", "-n", strconv.Itoa(c.Int("lines"))}
+			cmd := exec.CommandContext(ctx, "journalctl", "--user", "-u", "gotimekpr.service", "-n", strconv.Itoa(c.Int("lines")))
 			if c.Bool("follow") {
-				args = append(args, "-f")
+				cmd.Args = append(cmd.Args, "-f")
 			}
-			return runCmd(ctx, "journalctl", args...)
+			return runCmd(cmd)
 		},
 	}
 
