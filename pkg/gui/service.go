@@ -46,7 +46,7 @@ func run(cmd *exec.Cmd) (string, error) {
 }
 
 func serviceStatus(ctx context.Context) ServiceStatus {
-	out, err := run(exec.CommandContext(ctx, "systemctl", "--user", "show", serviceName, "--property=LoadState,ActiveState,Environment"))
+	out, err := run(exec.CommandContext(ctx, "systemctl", "--user", "show", "gotimekpr.service", "--property=LoadState,ActiveState,Environment"))
 	if err != nil {
 		return ServiceStatus{State: "unavailable", Error: err.Error()}
 	}
@@ -106,6 +106,6 @@ func saveDaemonOptions(ctx context.Context, opts daemonOptions) error {
 	if _, err := run(exec.CommandContext(ctx, "systemctl", "--user", "daemon-reload")); err != nil {
 		return err
 	}
-	_, err = run(exec.CommandContext(ctx, "systemctl", "--user", "try-restart", serviceName))
+	_, err = run(exec.CommandContext(ctx, "systemctl", "--user", "try-restart", "gotimekpr.service"))
 	return err
 }

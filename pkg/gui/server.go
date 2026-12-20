@@ -302,11 +302,11 @@ func (s *Server) handleDaemonAction(w http.ResponseWriter, r *http.Request) {
 	var cmd *exec.Cmd
 	switch action := r.PathValue("action"); action {
 	case "start":
-		cmd = exec.CommandContext(ctx, "systemctl", "--user", "start", serviceName)
+		cmd = exec.CommandContext(ctx, "systemctl", "--user", "start", "gotimekpr.service")
 	case "stop":
-		cmd = exec.CommandContext(ctx, "systemctl", "--user", "stop", serviceName)
+		cmd = exec.CommandContext(ctx, "systemctl", "--user", "stop", "gotimekpr.service")
 	case "restart":
-		cmd = exec.CommandContext(ctx, "systemctl", "--user", "restart", serviceName)
+		cmd = exec.CommandContext(ctx, "systemctl", "--user", "restart", "gotimekpr.service")
 	default:
 		writeError(w, http.StatusNotFound, fmt.Errorf("unknown action: %s", action))
 		return
@@ -342,7 +342,7 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("lines must be between 1 and %d", maxLogLines))
 		return
 	}
-	cmd := exec.CommandContext(r.Context(), "journalctl", "--user", "-u", serviceName, "--no-pager", "-n", strconv.Itoa(lines))
+	cmd := exec.CommandContext(r.Context(), "journalctl", "--user", "-u", "gotimekpr.service", "--no-pager", "-n", strconv.Itoa(lines))
 	if r.URL.Query().Get("follow") == "true" {
 		cmd.Args = append(cmd.Args, "-f")
 	}
