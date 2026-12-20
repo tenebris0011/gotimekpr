@@ -92,6 +92,9 @@ gotimekpr limits week set 1h workdays      # 1 hour on workdays
 gotimekpr limits week set unlimited mon    # unlimited on Monday
 gotimekpr limits week set 2h mon tue wed   # 2 hours Mon-Wed
 
+# Open the graphical interface
+gotimekpr gui
+
 # Print version info
 gotimekpr version
 
@@ -100,6 +103,20 @@ gotimekpr --debug daemon
 ```
 
 The `--no-logout` flag and `--debug` flag can also be set via the `GOTIMEKPR_NO_LOGOUT` and `GOTIMEKPR_DEBUG` environment variables.
+
+## Graphical interface
+
+`gotimekpr gui` opens the settings in your default browser. The page is part of the binary and needs no extra packages. It covers:
+
+- today's usage and limit, including setting a limit and adding time
+- limits per weekday
+- installing, starting and stopping the daemon
+- the `--no-logout` and `--debug` daemon options
+- the daemon logs
+
+It only listens on `127.0.0.1` and only accepts the browser opened with the address it prints. Use `--no-open` to print the address without opening a browser, and `--port` to pick a fixed port. Close it with the Quit button or Ctrl+C. The daemon keeps running.
+
+The daemon options are stored in `~/.config/systemd/user/gotimekpr.service.d/gui.conf`.
 
 ## Configuration
 

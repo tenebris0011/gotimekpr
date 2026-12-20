@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>gotimekpr</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>gotimekpr</h1>
+    <button id="quit" type="button">Quit</button>
+  </header>
+  <p id="message" role="status" hidden></p>
+
+  <main>
+    <section aria-labelledby="today-title">
+      <h2 id="today-title">Today</h2>
+      <p id="remaining" class="big">Loading…</p>
+      <progress id="progress" max="1" value="0" aria-label="Time used today" hidden></progress>
+      <p id="usage" class="muted"></p>
+
+      <form id="today-set" class="row">
+        <fieldset class="duration">
+          <legend>Set today's limit</legend>
+          <label><input name="hours" type="number" min="0" max="24" value="2" required> h</label>
+          <label><input name="minutes" type="number" min="0" max="59" value="0" required> min</label>
+          <label><input name="unlimited" type="checkbox"> Unlimited</label>
+        </fieldset>
+        <button class="primary">Set limit</button>
+      </form>
+
+      <form id="today-add" class="row">
+        <fieldset class="duration">
+          <legend>Add time to today's limit</legend>
+          <label><input name="hours" type="number" min="0" max="24" value="0" required> h</label>
+          <label><input name="minutes" type="number" min="0" max="59" value="30" required> min</label>
+        </fieldset>
+        <button>Add time</button>
+      </form>
+      <p id="add-hint" class="muted" hidden>Today is unlimited, so there is no limit to add to.</p>
+    </section>
+
+    <section aria-labelledby="week-title">
+      <h2 id="week-title">Weekly limits</h2>
+      <p class="muted">Select days, then set their limit. A limit set for today takes priority.</p>
+      <form id="week">
+        <div class="row presets">
+          <button type="button" data-days="1,2,3,4,5,6,0">All</button>
+          <button type="button" data-days="1,2,3,4,5">Workdays</button>
+          <button type="button" data-days="6,0">Weekend</button>
+          <button type="button" data-days="">None</button>
+        </div>
+        <ul id="days"></ul>
+        <div class="row">
+          <fieldset class="duration">
+            <legend>Limit for the selected days</legend>
+            <label><input name="hours" type="number" min="0" max="24" value="2" required> h</label>
+            <label><input name="minutes" type="number" min="0" max="59" value="0" required> min</label>
+            <label><input name="unlimited" type="checkbox"> Unlimited</label>
+          </fieldset>
+          <button id="week-save" class="primary" disabled>Set limit</button>
+        </div>
+      </form>
+    </section>
+
+    <section aria-labelledby="daemon-title">
+      <h2 id="daemon-title">Daemon</h2>
+      <p>Status: <strong id="service-state">…</strong></p>
+      <p id="service-error" class="muted" hidden></p>
+      <div class="row">
+        <button type="button" data-action="start">Start</button>
+        <button type="button" data-action="stop">Stop</button>
+        <button type="button" data-action="restart">Restart</button>
+        <button type="button" id="install">Install service</button>
+      </div>
+      <form id="options">
+        <label class="option"><input name="noLogout" type="checkbox">
+          <span>Don't log out when time runs out <code>--no-logout</code></span></label>
+        <label class="option"><input name="debug" type="checkbox">
+          <span>Write debug logs <code>--debug</code></span></label>
+        <button>Save options</button>
+        <p class="muted">Saving restarts the daemon if it is running.</p>
+      </form>
+    </section>
+
+    <section aria-labelledby="logs-title">
+      <h2 id="logs-title">Logs</h2>
+      <form id="logs" class="row">
+        <label>Lines <input name="lines" type="number" min="1" max="10000" value="50" required></label>
+        <label><input name="follow" type="checkbox"> Follow</label>
+        <button id="logs-show">Show logs</button>
+        <button type="button" id="logs-stop" hidden>Stop following</button>
+      </form>
+      <pre id="log-output" tabindex="0" aria-label="Daemon logs" hidden></pre>
+    </section>
+  </main>
+  <footer id="version" class="muted"></footer>
+</body>
+</html>

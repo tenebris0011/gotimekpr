@@ -43,6 +43,7 @@ func main() {
 			cmdInstall(),
 			cmdVersion(),
 			cmdLogs(),
+			cmdGUI(),
 		},
 		Before: func(ctx context.Context, c *cli.Command) (context.Context, error) {
 			lvl := slog.LevelInfo
