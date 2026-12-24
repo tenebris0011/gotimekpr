@@ -112,6 +112,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/today/set", s.handleTodaySet)
 	mux.HandleFunc("POST /api/today/add", s.handleTodayAdd)
 	mux.HandleFunc("POST /api/week", s.handleWeekSet)
+	mux.HandleFunc("POST /api/hours", s.handleHoursSet)
 	mux.HandleFunc("POST /api/daemon/options", s.handleDaemonOptions)
 	mux.HandleFunc("POST /api/daemon/{action}", s.handleDaemonAction)
 	mux.HandleFunc("POST /api/install", s.handleInstall)
@@ -153,11 +154,33 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 	})
 }
 
+// hoursJSON is a range of minutes after midnight. It is null for any time.
+type hoursJSON struct {
+	Start int64 `json:"start"`
+	End   int64 `json:"end"`
+}
+
+func toHoursJSON(h quota.Hours) *hoursJSON {
+	if h.AnyTime() {
+		return nil
+	}
+	return &hoursJSON{Start: int64(h.Start / time.Minute), End: int64(h.End / time.Minute)}
+}
+
 type dayLimit struct {
 	Weekday int64  `json:"weekday"`
 	Name    string `json:"name"`
 	// Minutes is -1 if there is no limit.
-	Minutes int64 `json:"minutes"`
+	Minutes int64      `json:"minutes"`
+	Hours   *hoursJSON `json:"hours"`
+}
+
+type statusJSON struct {
+	Blocked string `json:"blocked"`
+	// LeftSeconds is -1 if screen time does not end today.
+	LeftSeconds int64  `json:"leftSeconds"`
+	Bedtime     bool   `json:"bedtime"`
+	EndsAt      string `json:"endsAt"`
 }
 
 type state struct {
@@ -167,6 +190,8 @@ type state struct {
 	UsedSeconds  int64         `json:"usedSeconds"`
 	Exceeded     bool          `json:"exceeded"`
 	Week         []dayLimit    `json:"week"`
+	Hours        *hoursJSON    `json:"hours"`
+	Status       statusJSON    `json:"status"`
 	Service      ServiceStatus `json:"service"`
 }
 
@@ -189,6 +214,19 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	hours, err := s.qm.GetWeekdayHours(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	now := time.Now()
+	today := hours[now.Weekday()]
+	status := quota.CurrentStatus(usg, today, now)
+	left := int64(-1)
+	if status.Left >= 0 {
+		left = int64(status.Left / time.Second)
+	}
+
 	st := state{
 		Version:      s.opts.Version,
 		BuildDate:    s.opts.BuildDate,
@@ -196,10 +234,17 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		UsedSeconds:  int64(usg.Used / time.Second),
 		Exceeded:     usg.Exceeded,
 		Service:      serviceStatus(r.Context()),
+		Hours:        toHoursJSON(today),
+		Status: statusJSON{
+			Blocked:     status.Blocked,
+			LeftSeconds: left,
+			Bedtime:     status.Bedtime,
+			EndsAt:      status.EndsAt,
+		},
 	}
 	for _, wd := range []int{1, 2, 3, 4, 5, 6, 0} {
 		l := limits[wd]
-		st.Week = append(st.Week, dayLimit{Weekday: l.Weekday, Name: l.WeekdayName(), Minutes: toMinutes(l.Duration)})
+		st.Week = append(st.Week, dayLimit{Weekday: l.Weekday, Name: l.WeekdayName(), Minutes: toMinutes(l.Duration), Hours: toHoursJSON(hours[wd])})
 	}
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(st); err != nil {
@@ -272,17 +317,47 @@ func (s *Server) handleWeekSet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if len(req.Weekdays) == 0 {
-		writeError(w, http.StatusBadRequest, errors.New("select at least one day"))
+	if err := validWeekdays(req.Weekdays); err != nil {
+		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	for _, wd := range req.Weekdays {
+	finish(w, s.qm.SetWeekdayLimits(r.Context(), d, req.Weekdays...))
+}
+
+func validWeekdays(weekdays []int64) error {
+	if len(weekdays) == 0 {
+		return errors.New("select at least one day")
+	}
+	for _, wd := range weekdays {
 		if wd < 0 || wd > 6 {
-			writeError(w, http.StatusBadRequest, fmt.Errorf("invalid weekday: %d", wd))
+			return fmt.Errorf("invalid weekday: %d", wd)
+		}
+	}
+	return nil
+}
+
+func (s *Server) handleHoursSet(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Weekdays []int64 `json:"weekdays"`
+		// Hours is null for any time.
+		Hours *hoursJSON `json:"hours"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if err := validWeekdays(req.Weekdays); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	h := quota.AnyTime
+	if req.Hours != nil {
+		var err error
+		if h, err = quota.HoursFromMinutes(req.Hours.Start, req.Hours.End); err != nil {
+			writeError(w, http.StatusBadRequest, err)
 			return
 		}
 	}
-	finish(w, s.qm.SetWeekdayLimits(r.Context(), d, req.Weekdays...))
+	finish(w, s.qm.SetWeekdayHours(r.Context(), h, req.Weekdays...))
 }
 
 func (s *Server) handleDaemonOptions(w http.ResponseWriter, r *http.Request) {

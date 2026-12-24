@@ -54,7 +54,7 @@
           <button type="button" data-days="6,0">Weekend</button>
           <button type="button" data-days="">None</button>
         </div>
-        <ul id="days"></ul>
+        <ul id="days" class="days"></ul>
         <div class="row">
           <fieldset class="duration">
             <legend>Limit for the selected days</legend>
@@ -64,6 +64,30 @@
           </fieldset>
           <button id="week-save" class="primary" disabled>Set limit</button>
         </div>
+      </form>
+    </section>
+
+    <section aria-labelledby="hours-title">
+      <h2 id="hours-title">Allowed hours</h2>
+      <p class="muted">Select days, then set when screen time is allowed. Outside these hours the user is logged out.</p>
+      <form id="hours">
+        <div class="row presets">
+          <button type="button" data-days="1,2,3,4,5,6,0">All</button>
+          <button type="button" data-days="1,2,3,4,5">Workdays</button>
+          <button type="button" data-days="6,0">Weekend</button>
+          <button type="button" data-days="">None</button>
+        </div>
+        <ul id="hour-days" class="days"></ul>
+        <div class="row">
+          <fieldset class="duration">
+            <legend>Hours for the selected days</legend>
+            <label>From <input name="start" type="time" value="17:00" required></label>
+            <label>to <input name="end" type="time" value="21:00" required></label>
+            <label><input name="anyTime" type="checkbox"> Any time</label>
+          </fieldset>
+          <button id="hours-save" class="primary" disabled>Set hours</button>
+        </div>
+        <p class="muted">An end of 12:00 AM means midnight.</p>
       </form>
     </section>
 

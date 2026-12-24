@@ -44,8 +44,15 @@ async function request(path, body) {
   return res;
 }
 
-function renderDays(week) {
-  const list = $("days");
+function clock(minutes) {
+  return new Date(2000, 0, 1, 0, minutes).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+function formatHours(hours) {
+  return hours ? `${clock(hours.start)} – ${clock(hours.end)}` : "Any time";
+}
+
+function renderDays(list, week, label) {
   if (!list.children.length) {
     for (const day of week) {
       const item = document.createElement("li");
@@ -60,25 +67,27 @@ function renderDays(week) {
     }
   }
   week.forEach((day, i) => {
-    list.children[i].querySelector("output").textContent = formatMinutes(day.minutes);
+    list.children[i].querySelector("output").textContent = label(day);
   });
 }
 
 function render(state) {
   const unlimited = state.limitMinutes < 0;
   const limit = state.limitMinutes * 60;
-  const left = Math.max(limit - state.usedSeconds, 0);
-  const over = !unlimited && left === 0;
+  const status = state.status;
 
-  $("remaining").textContent = unlimited ? "Unlimited" : over ? "Time is up" : `${formatSeconds(left)} left`;
-  $("remaining").classList.toggle("danger", over);
+  $("remaining").textContent = status.blocked || (status.leftSeconds < 0 ? "Unlimited"
+    : `${formatSeconds(status.leftSeconds)} left${status.bedtime ? ` until ${status.endsAt}` : ""}`);
+  $("remaining").classList.toggle("danger", Boolean(status.blocked));
   $("progress").hidden = unlimited;
   $("progress").value = limit > 0 ? Math.min(state.usedSeconds / limit, 1) : 1;
-  $("usage").textContent = `Used ${formatSeconds(state.usedSeconds)} · Limit ${formatMinutes(state.limitMinutes).toLowerCase()}`;
+  const allowed = state.hours ? ` · Allowed ${formatHours(state.hours)}` : "";
+  $("usage").textContent = `Used ${formatSeconds(state.usedSeconds)} · Limit ${formatMinutes(state.limitMinutes).toLowerCase()}${allowed}`;
   $("today-add").querySelector("button").disabled = unlimited;
   $("add-hint").hidden = !unlimited;
 
-  renderDays(state.week);
+  renderDays($("days"), state.week, (day) => formatMinutes(day.minutes));
+  renderDays($("hour-days"), state.week, (day) => formatHours(day.hours));
 
   const service = state.service;
   const running = service.state === "active";
@@ -127,7 +136,7 @@ async function change(button, path, body, done) {
   } catch (err) {
     failure ??= err;
   }
-  updateWeekButton();
+  updateDayButtons();
   if (failure) showMessage(failure.message, true);
   return !failure;
 }
@@ -138,12 +147,18 @@ function readMinutes(form) {
   return hours.valueAsNumber * 60 + minutes.valueAsNumber;
 }
 
-function selectedDays() {
-  return [...document.querySelectorAll("[name=day]:checked")].map((box) => Number(box.value));
+function selectedDays(form) {
+  return [...form.querySelectorAll("[name=day]:checked")].map((box) => Number(box.value));
 }
 
-function updateWeekButton() {
-  $("week-save").disabled = selectedDays().length === 0;
+function updateDayButtons() {
+  $("week-save").disabled = selectedDays($("week")).length === 0;
+  $("hours-save").disabled = selectedDays($("hours")).length === 0;
+}
+
+function readClock(input) {
+  const [h, m] = input.value.split(":").map(Number);
+  return h * 60 + m;
 }
 
 for (const id of ["today-set", "week"]) {
@@ -166,21 +181,43 @@ $("today-add").addEventListener("submit", (e) => {
   change(e.submitter, "/api/today/add", { minutes }, `Added ${formatMinutes(minutes)} to today's limit`);
 });
 
-$("week").addEventListener("change", updateWeekButton);
+$("week").addEventListener("change", updateDayButtons);
 $("week").addEventListener("submit", (e) => {
   e.preventDefault();
   const minutes = readMinutes(e.target);
   if (minutes === 0 && !confirm("A limit of 0 minutes blocks the selected days completely. Set it?")) return;
-  change(e.submitter, "/api/week", { minutes, weekdays: selectedDays() }, "Weekly limits saved");
+  change(e.submitter, "/api/week", { minutes, weekdays: selectedDays(e.target) }, "Weekly limits saved");
 });
 
 for (const button of document.querySelectorAll("[data-days]")) {
   button.addEventListener("click", () => {
     const days = button.dataset.days.split(",");
-    for (const box of document.querySelectorAll("[name=day]")) box.checked = days.includes(box.value);
-    updateWeekButton();
+    for (const box of button.closest("form").querySelectorAll("[name=day]")) box.checked = days.includes(box.value);
+    updateDayButtons();
   });
 }
+
+{
+  const { start, end, anyTime } = $("hours").elements;
+  anyTime.addEventListener("change", () => {
+    start.disabled = end.disabled = anyTime.checked;
+  });
+}
+
+$("hours").addEventListener("change", updateDayButtons);
+$("hours").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const { start, end, anyTime } = e.target.elements;
+  let hours = null;
+  if (!anyTime.checked) {
+    hours = { start: readClock(start), end: readClock(end) || 24 * 60 };
+    if (hours.start >= hours.end) {
+      showMessage("The start time must come before the end time.", true);
+      return;
+    }
+  }
+  change(e.submitter, "/api/hours", { weekdays: selectedDays(e.target), hours }, "Allowed hours saved");
+});
 
 for (const button of document.querySelectorAll("[data-action]")) {
   button.addEventListener("click", () => {

@@ -54,12 +54,21 @@ func (d *Daemon) usage(t *testing.T) quota.Usage {
 	return usg
 }
 
+func (d *Daemon) check(t *testing.T) {
+	t.Helper()
+	st, err := d.status()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.enforce(st)
+}
+
 func TestNoAlertBeforeTrackingStarts(t *testing.T) {
 	d, de, _ := newTestDaemon(t)
 	if _, err := d.qm.SetDateLimitToday(t.Context(), 6*time.Hour); err != nil {
 		t.Fatal(err)
 	}
-	d.enforce(d.usage(t))
+	d.check(t)
 	if len(de.notifications) != 0 || de.logouts != 0 {
 		t.Errorf("got notifications %q and %d logouts, want none", de.notifications, de.logouts)
 	}
@@ -76,7 +85,7 @@ func TestLogoutIsNotRepeatedEveryTick(t *testing.T) {
 		logouts int
 	}{{0, 1}, {3 * time.Second, 1}, {27 * time.Second, 1}, {31 * time.Second, 2}} {
 		d.now = func() time.Time { return start.Add(step.after) }
-		d.enforce(d.usage(t))
+		d.check(t)
 		if de.logouts != step.logouts {
 			t.Errorf("after %s: %d logouts, want %d", step.after, de.logouts, step.logouts)
 		}
@@ -92,7 +101,7 @@ func TestLocksScreenWhenLogoutFails(t *testing.T) {
 	if _, err := d.qm.SetDateLimitToday(t.Context(), 0); err != nil {
 		t.Fatal(err)
 	}
-	d.enforce(d.usage(t))
+	d.check(t)
 	if de.logouts != 1 || de.locks != 1 {
 		t.Errorf("got %d logouts and %d locks, want 1 and 1", de.logouts, de.locks)
 	}
@@ -104,7 +113,7 @@ func TestNoLogoutOption(t *testing.T) {
 	if _, err := d.qm.SetDateLimitToday(t.Context(), 0); err != nil {
 		t.Fatal(err)
 	}
-	d.enforce(d.usage(t))
+	d.check(t)
 	if de.logouts != 0 || len(de.notifications) != 1 {
 		t.Errorf("got %d logouts and notifications %q, want 0 and one", de.logouts, de.notifications)
 	}
@@ -161,5 +170,77 @@ func TestNewRecordAfterMidnight(t *testing.T) {
 	}
 	if usg := d.usage(t); usg.Remaining <= 0 || usg.Used > time.Minute {
 		t.Errorf("got %+v, want close to 6h remaining", usg)
+	}
+}
+
+// at returns a time today at the given clock time.
+func at(hour, minute int) time.Time {
+	y, m, dd := time.Now().Date()
+	return time.Date(y, m, dd, hour, minute, 0, 0, time.Local)
+}
+
+func setTodayHours(t *testing.T, d *Daemon, hours string) {
+	t.Helper()
+	h, err := quota.ParseHours(hours)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.qm.SetWeekdayHours(t.Context(), h, int64(time.Now().Weekday())); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLogoutOutsideAllowedHours(t *testing.T) {
+	d, de, _ := newTestDaemon(t)
+	setTodayHours(t, d, "17:00-21:00")
+	for _, c := range []struct {
+		hour    int
+		logouts int
+		msg     string
+	}{{6, 1, "Screen time starts at 5:00 PM today."}, {18, 1, ""}, {21, 2, "Screen time ended at 9:00 PM."}} {
+		d.now = func() time.Time { return at(c.hour, 0) }
+		d.check(t)
+		if de.logouts != c.logouts {
+			t.Errorf("at %d:00: %d logouts, want %d", c.hour, de.logouts, c.logouts)
+		}
+		if c.msg != "" && de.notifications[len(de.notifications)-1] != c.msg {
+			t.Errorf("at %d:00: notified %q, want %q", c.hour, de.notifications[len(de.notifications)-1], c.msg)
+		}
+	}
+}
+
+func TestBedtimeWarnings(t *testing.T) {
+	d, de, _ := newTestDaemon(t)
+	setTodayHours(t, d, "17:00-21:00")
+	for _, c := range []struct {
+		minute int
+		want   int
+	}{{30, 0}, {44, 0}, {46, 1}, {50, 1}, {56, 2}, {58, 2}} {
+		d.now = func() time.Time { return at(20, c.minute) }
+		d.check(t)
+		if len(de.notifications) != c.want {
+			t.Errorf("at 20:%02d: %d notifications, want %d: %q", c.minute, len(de.notifications), c.want, de.notifications)
+		}
+	}
+	d.now = func() time.Time { return at(20, 59).Add(30 * time.Second) }
+	d.check(t)
+	if got, want := de.notifications[len(de.notifications)-1], "30 seconds left - screen time ends at 9:00 PM."; got != want {
+		t.Errorf("last minute: got %q, want %q", got, want)
+	}
+	if de.logouts != 0 {
+		t.Errorf("logged out %d times before bedtime", de.logouts)
+	}
+}
+
+func TestEarliestEndWins(t *testing.T) {
+	d, de, _ := newTestDaemon(t)
+	setTodayHours(t, d, "17:00-21:00")
+	if _, err := d.qm.SetDateLimitToday(t.Context(), 10*time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	d.now = func() time.Time { return at(18, 0) }
+	d.check(t)
+	if want := "10 minutes left - you're close to your screen time limit for today."; len(de.notifications) != 1 || de.notifications[0] != want {
+		t.Errorf("got %q, want %q", de.notifications, want)
 	}
 }

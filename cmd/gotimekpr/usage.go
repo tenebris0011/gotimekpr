@@ -28,7 +28,13 @@ func cmdUsage() *cli.Command {
 				exceeded = "yes"
 			}
 
+			hours, err := hoursToday(ctx, qm)
+			if err != nil {
+				return err
+			}
+
 			fmt.Printf("Limit     | %s\n", quota.LimitToString(usg.Limit))
+			fmt.Printf("Allowed   | %s\n", hours)
 			fmt.Printf("Used      | %s\n", usg.Used)
 			fmt.Printf("Remaining | %s\n", remaining)
 			fmt.Printf("Exceeded  | %s\n", exceeded)

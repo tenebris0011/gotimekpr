@@ -39,6 +39,7 @@ func main() {
 		Commands: []*cli.Command{
 			cmdDaemon(),
 			cmdLimits(),
+			cmdHours(),
 			cmdUsage(),
 			cmdInstall(),
 			cmdVersion(),

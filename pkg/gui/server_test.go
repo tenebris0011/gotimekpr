@@ -150,6 +150,38 @@ func TestWeekLimits(t *testing.T) {
 	}
 }
 
+func TestAllowedHours(t *testing.T) {
+	qm, ts, client, _ := newTestServer(t)
+	if code, out := send(t, client, "POST", ts.URL+"/api/hours", `{"weekdays":[1,2],"hours":{"start":1020,"end":1260}}`); code != http.StatusNoContent {
+		t.Fatalf("got %d: %s", code, out)
+	}
+	for _, body := range []string{
+		`{"weekdays":[1],"hours":{"start":1260,"end":1020}}`,
+		`{"weekdays":[1],"hours":{"start":0,"end":1441}}`,
+		`{"weekdays":[],"hours":null}`,
+		`{"weekdays":[9],"hours":null}`,
+	} {
+		if code, _ := send(t, client, "POST", ts.URL+"/api/hours", body); code != http.StatusBadRequest {
+			t.Errorf("%s: got %d, want 400", body, code)
+		}
+	}
+	if code, out := send(t, client, "POST", ts.URL+"/api/hours", `{"weekdays":[2],"hours":null}`); code != http.StatusNoContent {
+		t.Fatalf("got %d: %s", code, out)
+	}
+	hours, err := qm.GetWeekdayHours(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hours[1].String() != "5:00 PM - 9:00 PM" || !hours[2].AnyTime() || !hours[3].AnyTime() {
+		t.Errorf("got %v", hours)
+	}
+
+	code, out := send(t, client, "GET", ts.URL+"/api/state", "")
+	if code != http.StatusOK || !strings.Contains(out, `"name":"Monday","minutes":-1,"hours":{"start":1020,"end":1260}`) {
+		t.Errorf("state: got %d %s", code, out)
+	}
+}
+
 func TestDaemonOptions(t *testing.T) {
 	calls := fakeTools(t, "LoadState=loaded\\nActiveState=active\\nEnvironment=\\n")
 	_, ts, client, _ := newTestServer(t)

@@ -40,3 +40,10 @@ CREATE TABLE IF NOT EXISTS date_limits (
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+-- allowed hours per weekday, in minutes after local midnight; no row means any time
+CREATE TABLE IF NOT EXISTS weekday_hours (
+    weekday INTEGER PRIMARY KEY,
+    start_minute INTEGER NOT NULL,
+    end_minute INTEGER NOT NULL,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

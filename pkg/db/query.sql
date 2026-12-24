@@ -70,3 +70,27 @@ DELETE FROM
     date_limits
 WHERE
     DATE(limit_date, 'localtime') = DATE('now', 'localtime');
+-- name: GetWeekdayHours :many
+SELECT
+    *
+FROM
+    weekday_hours
+ORDER BY
+    weekday;
+
+-- name: SetWeekdayHours :exec
+INSERT INTO
+    weekday_hours(weekday, start_minute, end_minute)
+VALUES
+    (?, ?, ?) ON CONFLICT(weekday) DO
+UPDATE
+SET
+    start_minute = excluded.start_minute,
+    end_minute = excluded.end_minute,
+    updated_at = CURRENT_TIMESTAMP;
+
+-- name: ClearWeekdayHours :exec
+DELETE FROM
+    weekday_hours
+WHERE
+    weekday IN (sqlc.slice('weekdays'));

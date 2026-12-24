@@ -23,6 +23,13 @@ type Tracking struct {
 	UpdatedAt   time.Time
 }
 
+type WeekdayHour struct {
+	Weekday     int64
+	StartMinute int64
+	EndMinute   int64
+	UpdatedAt   time.Time
+}
+
 type WeekdayLimit struct {
 	ID           int64
 	Weekday      int64

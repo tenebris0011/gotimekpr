@@ -18,6 +18,10 @@ import (
 // so the desktop has time to finish one.
 const logoutRetry = 30 * time.Second
 
+// warnings are when to warn before screen time ends, besides every tick of
+// the last NotifyBefore.
+var warnings = []time.Duration{15 * time.Minute, 5 * time.Minute}
+
 type Daemon struct {
 	conf config.Config
 	ctx  context.Context
@@ -30,6 +34,8 @@ type Daemon struct {
 	now        func() time.Time
 	lastTick   time.Time
 	nextLogout time.Time
+	// warned is the last warning sent, 0 if none since time was added.
+	warned time.Duration
 }
 
 func NewDaemon(ctx context.Context, conf config.Config, qm *quota.QuotaManager) (*Daemon, error) {
@@ -116,20 +122,26 @@ func (d *Daemon) track(lastRec db.Tracking) (db.Tracking, error) {
 	return rec, nil
 }
 
-// enforce warns the user when the limit is near and logs them out once it is reached.
-func (d *Daemon) enforce(usg quota.Usage) {
-	if usg.Limit < 0 {
-		return
+// status combines today's usage with the allowed hours.
+func (d *Daemon) status() (quota.Status, error) {
+	usg, err := d.qm.GetUsage(d.ctx)
+	if err != nil {
+		return quota.Status{}, err
 	}
+	now := d.now()
+	hours, err := d.qm.HoursAt(d.ctx, now)
+	if err != nil {
+		return quota.Status{}, err
+	}
+	slog.Debug("current usage", "used", usg.Used, "remaining", usg.Remaining, "limit", usg.Limit, "hours", hours)
+	return quota.CurrentStatus(usg, hours, now), nil
+}
 
-	if !usg.Exceeded {
+// enforce warns the user before screen time ends and logs them out once it has.
+func (d *Daemon) enforce(st quota.Status) {
+	if st.Blocked == "" {
 		d.nextLogout = time.Time{}
-		if usg.Remaining < d.conf.NotifyBefore {
-			slog.Info("limit approaching, sending notification", "remaining", usg.Remaining)
-			if err := d.de.SendNotification("Screentime Alert", fmt.Sprintf("%s remaining - you're close to your screen time limit for today.", usg.Remaining)); err != nil {
-				slog.Error("failed to send notification", "error", err)
-			}
-		}
+		d.warn(st)
 		return
 	}
 
@@ -139,19 +151,47 @@ func (d *Daemon) enforce(usg quota.Usage) {
 	}
 	d.nextLogout = now.Add(logoutRetry)
 
-	if err := d.de.SendNotification("Logout", "You've exceeded your screen time limit for today!"); err != nil {
+	if err := d.de.SendNotification("Logout", st.Blocked); err != nil {
 		slog.Error("failed to send notification", "error", err)
 	}
 	if d.conf.NoLogout {
-		slog.Info("no-logout flag is set, not logging out user")
+		slog.Info("no-logout flag is set, not logging out user", "reason", st.Blocked)
 		return
 	}
-	slog.Info("logging out user")
+	slog.Info("logging out user", "reason", st.Blocked)
 	if err := d.de.Logout(); err != nil {
 		slog.Error("failed to logout, locking the screen instead", "error", err)
 		if err := d.de.LockScreen(); err != nil {
 			slog.Error("failed to lock the screen", "error", err)
 		}
+	}
+}
+
+func (d *Daemon) warn(st quota.Status) {
+	if st.Left < 0 {
+		d.warned = 0
+		return
+	}
+	if d.warned != 0 && st.Left >= d.warned {
+		d.warned = 0 // time was added
+	}
+	if st.Left < d.conf.NotifyBefore {
+		d.notify(st)
+		return
+	}
+	for _, w := range warnings {
+		if st.Left < w && (d.warned == 0 || w < d.warned) {
+			d.warned = w
+			d.notify(st)
+			return
+		}
+	}
+}
+
+func (d *Daemon) notify(st quota.Status) {
+	slog.Info("screen time ending soon, sending notification", "left", st.Left)
+	if err := d.de.SendNotification("Screentime Alert", st.Warning()); err != nil {
+		slog.Error("failed to send notification", "error", err)
 	}
 }
 
@@ -170,13 +210,12 @@ func (d *Daemon) Run() error {
 				continue
 			}
 
-			usg, err := d.qm.GetUsage(d.ctx)
+			st, err := d.status()
 			if err != nil {
 				slog.Error("error checking limit", "error", err)
 				continue
 			}
-			slog.Debug("current usage", "used", usg.Used, "remaining", usg.Remaining, "limit", usg.Limit)
-			d.enforce(usg)
+			d.enforce(st)
 		case <-d.ctx.Done():
 			if lastRec.ID > 0 {
 				_, err := d.qm.TrackUpdate(context.Background(), lastRec) // final update

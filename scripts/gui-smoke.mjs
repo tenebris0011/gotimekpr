@@ -54,6 +54,15 @@ try {
   await see("#message", "Weekly limits saved");
   expect(cli("limits", "week"), "Sunday     | 2h0m0s");
 
+  await page.click("#hours [data-days='6,0']");
+  await page.fill("#hours [name=start]", "09:00");
+  await page.fill("#hours [name=end]", "21:30");
+  await page.click("#hours-save");
+  await see("#message", "Allowed hours saved");
+  const hours = cli("hours");
+  expect(hours, "Sunday     | 9:00 AM - 9:30 PM");
+  expect(hours, "Monday     | any time");
+
   // The debug line proves that the daemon runs, tracks time and got its options.
   await page.check("[name=follow]");
   await page.click("#logs-show");

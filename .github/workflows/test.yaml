@@ -40,7 +40,7 @@ jobs:
           # the daemon only starts on a supported desktop
           XDG_RUNTIME_DIR="$runtime" systemctl --user set-environment XDG_CURRENT_DESKTOP=GNOME
 
-      - run: go test ./...
+      - run: go test -v ./...
         env:
           GOTIMEKPR_DBUS_TESTS: "1"
 

@@ -22,9 +22,10 @@ then honestly, it's fine and I'll be proud how smart he is. But until that day c
 ## Features
 
 - Per-weekday screen time limits with per-date overrides
+- Allowed hours per weekday, such as 5 PM to 9 PM, with warnings before they end
 - Automatic screen lock detection (pauses tracking while locked)
 - Desktop notifications when approaching the time limit
-- Automatic logout when the limit is exceeded
+- Automatic logout when the limit is exceeded or outside the allowed hours
 - Supports GNOME and KDE desktop environments
 - Runs as a systemd user service
 
@@ -95,6 +96,14 @@ gotimekpr limits week set 2h mon tue wed   # 2 hours Mon-Wed
 # Open the graphical interface
 gotimekpr gui
 
+# Show the hours of the day when screen time is allowed
+gotimekpr hours
+
+# Set allowed hours in 24-hour time (examples)
+gotimekpr hours set 17:00-21:00 workdays   # 5 PM to 9 PM on workdays
+gotimekpr hours set 09:00-21:00 weekend    # 9 AM to 9 PM on weekends
+gotimekpr hours set any all                # any time, every day
+
 # Print version info
 gotimekpr version
 
@@ -110,6 +119,7 @@ The `--no-logout` flag and `--debug` flag can also be set via the `GOTIMEKPR_NO_
 
 - today's usage and limit, including setting a limit and adding time
 - limits per weekday
+- allowed hours per weekday
 - installing, starting and stopping the daemon
 - the `--no-logout` and `--debug` daemon options
 - the daemon logs
@@ -150,8 +160,8 @@ This watches for file changes, regenerates SQL code with [sqlc](https://sqlc.dev
 2. Checks if the screen is locked via D-Bus and skips tracking if locked
 3. Records active screen time in a local SQLite database. Time while the computer sleeps is not counted, and a session running past midnight counts toward the new day from midnight on.
 4. Compares daily totals against the configured limit for the current weekday (or date override)
-5. Sends a notification when less than 60 seconds remain
-6. Logs out the user when the limit is exceeded, asking again every 30 seconds if they are still logged in. If the desktop refuses to log out, the screen is locked instead.
+5. Warns 15 and 5 minutes before screen time ends, from the daily limit or the allowed hours, and every 3 seconds in the last minute
+6. Logs out the user when the limit is exceeded or outside the allowed hours, asking again every 30 seconds if they are still logged in. If the desktop refuses to log out, the screen is locked instead.
 
 ## License
 

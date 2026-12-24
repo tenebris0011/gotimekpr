@@ -11,6 +11,28 @@ import (
 	"strings"
 )
 
+const clearWeekdayHours = `-- name: ClearWeekdayHours :exec
+DELETE FROM
+    weekday_hours
+WHERE
+    weekday IN (/*SLICE:weekdays*/?)
+`
+
+func (q *Queries) ClearWeekdayHours(ctx context.Context, weekdays []int64) error {
+	query := clearWeekdayHours
+	var queryParams []interface{}
+	if len(weekdays) > 0 {
+		for _, v := range weekdays {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:weekdays*/?", strings.Repeat(",?", len(weekdays))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:weekdays*/?", "NULL", 1)
+	}
+	_, err := q.db.ExecContext(ctx, query, queryParams...)
+	return err
+}
+
 const getDateLimitToday = `-- name: GetDateLimitToday :one
 SELECT
     id, limit_date, limit_minutes, created_at, updated_at
@@ -53,6 +75,43 @@ func (q *Queries) GetDurationForToday(ctx context.Context) (GetDurationForTodayR
 	var i GetDurationForTodayRow
 	err := row.Scan(&i.Count, &i.Total)
 	return i, err
+}
+
+const getWeekdayHours = `-- name: GetWeekdayHours :many
+SELECT
+    weekday, start_minute, end_minute, updated_at
+FROM
+    weekday_hours
+ORDER BY
+    weekday
+`
+
+func (q *Queries) GetWeekdayHours(ctx context.Context) ([]WeekdayHour, error) {
+	rows, err := q.db.QueryContext(ctx, getWeekdayHours)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WeekdayHour
+	for rows.Next() {
+		var i WeekdayHour
+		if err := rows.Scan(
+			&i.Weekday,
+			&i.StartMinute,
+			&i.EndMinute,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getWeekdayLimitToday = `-- name: GetWeekdayLimitToday :one
@@ -166,6 +225,29 @@ func (q *Queries) SetDateLimitToday(ctx context.Context, limitMinutes int64) (Da
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const setWeekdayHours = `-- name: SetWeekdayHours :exec
+INSERT INTO
+    weekday_hours(weekday, start_minute, end_minute)
+VALUES
+    (?, ?, ?) ON CONFLICT(weekday) DO
+UPDATE
+SET
+    start_minute = excluded.start_minute,
+    end_minute = excluded.end_minute,
+    updated_at = CURRENT_TIMESTAMP
+`
+
+type SetWeekdayHoursParams struct {
+	Weekday     int64
+	StartMinute int64
+	EndMinute   int64
+}
+
+func (q *Queries) SetWeekdayHours(ctx context.Context, arg SetWeekdayHoursParams) error {
+	_, err := q.db.ExecContext(ctx, setWeekdayHours, arg.Weekday, arg.StartMinute, arg.EndMinute)
+	return err
 }
 
 const setWeekdayLimits = `-- name: SetWeekdayLimits :exec
