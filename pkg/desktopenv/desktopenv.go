@@ -9,7 +9,9 @@ import (
 )
 
 type DesktopEnv interface {
+	// Logout ends the desktop session. It never kills the user's processes.
 	Logout() error
+	LockScreen() error
 	SendNotification(title, message string) error
 	IsScreenLocked() bool
 }

@@ -30,11 +30,10 @@ func (qm *QuotaManager) GetUsage(ctx context.Context) (Usage, error) {
 	}
 
 	if dur.Count == 0 {
-		slog.Info("no tracking records for today")
-		return usg, nil
+		slog.Debug("no tracking records for today")
+	} else {
+		usg.Used = time.Duration(int64(dur.Total.Float64)) * time.Second
 	}
-
-	usg.Used = time.Duration(int64(dur.Total.Float64)) * time.Second
 	if limit < 0 {
 		return usg, nil
 	}

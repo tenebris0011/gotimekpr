@@ -28,7 +28,6 @@ jobs:
           package-manager-cache: false
 
       - run: go vet ./...
-      - run: go test ./...
       - run: CGO_ENABLED=0 go build -o gotimekpr ./cmd/gotimekpr
 
       - name: Start a systemd user session
@@ -40,6 +39,10 @@ jobs:
           echo "DBUS_SESSION_BUS_ADDRESS=unix:path=$runtime/bus" >> "$GITHUB_ENV"
           # the daemon only starts on a supported desktop
           XDG_RUNTIME_DIR="$runtime" systemctl --user set-environment XDG_CURRENT_DESKTOP=GNOME
+
+      - run: go test ./...
+        env:
+          GOTIMEKPR_DBUS_TESTS: "1"
 
       - name: Drive the GUI in Chrome
         run: |

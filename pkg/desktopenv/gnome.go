@@ -2,10 +2,7 @@ package desktopenv
 
 import (
 	"errors"
-	"log/slog"
-	"os"
-	"os/exec"
-	"strconv"
+	"fmt"
 
 	"github.com/godbus/dbus/v5"
 )
@@ -15,49 +12,26 @@ type gnomeDesktopEnv struct {
 	lastNotificationID uint32
 }
 
-// Logout logs the user out of the desktop environment.
-// Supports GNOME and KDE, falls back to loginctl.
+// Logout asks GNOME to log out, falling back to ending the session through logind.
 func (d *gnomeDesktopEnv) Logout() error {
-	{
-		// Try GNOME SessionManager
-		obj := d.conn.Object("org.gnome.SessionManager", "/org/gnome/SessionManager")
-		// Logout(mode uint32): 0 = normal, 1 = no confirmation, 2 = force
-		call := obj.Call("org.gnome.SessionManager.Logout", 0, uint32(2))
-		if call.Err == nil {
-			return nil
-		}
-		slog.Warn("GNOME logout failed", "error", call.Err)
+	// Logout(mode uint32): 0 = normal, 1 = no confirmation, 2 = force
+	err := call(d.conn, "org.gnome.SessionManager", "/org/gnome/SessionManager", "org.gnome.SessionManager.Logout", uint32(2))
+	if err == nil {
+		return nil
 	}
+	errs := []error{fmt.Errorf("GNOME logout: %w", err)}
 
-	{
-		// Try freedesktop login1 as fallback
-		sysConn, err := dbus.ConnectSystemBus()
-		if err == nil {
-			defer sysConn.Close()
-			obj := sysConn.Object("org.freedesktop.login1", "/org/freedesktop/login1")
-			call := obj.Call("org.freedesktop.login1.Manager.TerminateSession", 0, "self")
-			if call.Err == nil {
-				return nil
-			}
-			slog.Warn("freedesktop logout failed", "error", call.Err)
-		} else {
-			slog.Warn("failed to connect to system bus for logout", "error", err)
-		}
+	if err := terminateGraphicalSession(); err != nil {
+		return errors.Join(append(errs, fmt.Errorf("logind: %w", err))...)
 	}
+	return nil
+}
 
-	{
-		// If all attempts fail, try loginctl as a last resort
-		c := exec.Command("loginctl", "kill-user", strconv.Itoa(os.Getuid()))
-		c.Stderr = os.Stderr
-		c.Stdout = os.Stdout
-		err := c.Run()
-		if err == nil {
-			return nil
-		}
-		slog.Warn("loginctl logout failed", "error", err)
-	}
-
-	return errors.New("failed to logout: no supported desktop environment found")
+func (d *gnomeDesktopEnv) LockScreen() error {
+	return lockScreen(d.conn,
+		[2]string{"org.gnome.ScreenSaver", "/org/gnome/ScreenSaver"},
+		[2]string{"org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver"},
+	)
 }
 
 func (d *gnomeDesktopEnv) SendNotification(title, message string) error {

@@ -148,10 +148,10 @@ This watches for file changes, regenerates SQL code with [sqlc](https://sqlc.dev
 
 1. The daemon polls every 3 seconds
 2. Checks if the screen is locked via D-Bus and skips tracking if locked
-3. Records active screen time in a local SQLite database
+3. Records active screen time in a local SQLite database. Time while the computer sleeps is not counted, and a session running past midnight counts toward the new day from midnight on.
 4. Compares daily totals against the configured limit for the current weekday (or date override)
 5. Sends a notification when less than 60 seconds remain
-6. Logs out the user when the limit is exceeded
+6. Logs out the user when the limit is exceeded, asking again every 30 seconds if they are still logged in. If the desktop refuses to log out, the screen is locked instead.
 
 ## License
 
