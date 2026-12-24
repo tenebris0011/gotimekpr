@@ -33,6 +33,7 @@ VALUES
     -- Saturday
     (6, -1) ON conflict(weekday) DO nothing;
 
+-- limit_date is a date in the computer's local time zone
 CREATE TABLE IF NOT EXISTS date_limits (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     limit_date DATE NOT NULL UNIQUE,

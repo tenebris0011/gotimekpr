@@ -39,7 +39,7 @@ SELECT
 FROM
     date_limits
 WHERE
-    DATE(limit_date) = DATE('now')
+    DATE(limit_date) = DATE('now', 'localtime')
 `
 
 func (q *Queries) GetDateLimitToday(ctx context.Context) (DateLimit, error) {
@@ -120,7 +120,7 @@ SELECT
 FROM
     weekday_limits
 WHERE
-    weekday = strftime('%w', 'now')
+    weekday = strftime('%w', 'now', 'localtime')
 `
 
 func (q *Queries) GetWeekdayLimitToday(ctx context.Context) (WeekdayLimit, error) {
@@ -195,7 +195,7 @@ const removeDateLimitToday = `-- name: RemoveDateLimitToday :exec
 DELETE FROM
     date_limits
 WHERE
-    DATE(limit_date, 'localtime') = DATE('now', 'localtime')
+    DATE(limit_date) = DATE('now', 'localtime')
 `
 
 func (q *Queries) RemoveDateLimitToday(ctx context.Context) error {
@@ -207,7 +207,7 @@ const setDateLimitToday = `-- name: SetDateLimitToday :one
 INSERT INTO
     date_limits(limit_date, limit_minutes)
 VALUES
-    (DATE('now'), ?) ON CONFLICT(limit_date) DO
+    (DATE('now', 'localtime'), ?) ON CONFLICT(limit_date) DO
 UPDATE
 SET
     limit_minutes = excluded.limit_minutes,

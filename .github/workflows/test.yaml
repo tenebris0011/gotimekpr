@@ -44,6 +44,11 @@ jobs:
         env:
           GOTIMEKPR_DBUS_TESTS: "1"
 
+      - name: Check limits in time zones far from UTC
+        run: |
+          TZ=Pacific/Pago_Pago go test -count=1 -v -run LocalDate ./pkg/quota
+          TZ=Pacific/Kiritimati go test -count=1 -v -run LocalDate ./pkg/quota
+
       - name: Drive the GUI in Chrome
         run: |
           npm install --no-save --prefix scripts playwright-core@1.66.1

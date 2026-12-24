@@ -28,7 +28,7 @@ SELECT
 FROM
     weekday_limits
 WHERE
-    weekday = strftime('%w', 'now');
+    weekday = strftime('%w', 'now', 'localtime');
 
 -- name: SetWeekdayLimits :exec
 UPDATE
@@ -53,13 +53,13 @@ SELECT
 FROM
     date_limits
 WHERE
-    DATE(limit_date) = DATE('now');
+    DATE(limit_date) = DATE('now', 'localtime');
 
 -- name: SetDateLimitToday :one
 INSERT INTO
     date_limits(limit_date, limit_minutes)
 VALUES
-    (DATE('now'), ?) ON CONFLICT(limit_date) DO
+    (DATE('now', 'localtime'), ?) ON CONFLICT(limit_date) DO
 UPDATE
 SET
     limit_minutes = excluded.limit_minutes,
@@ -69,7 +69,7 @@ SET
 DELETE FROM
     date_limits
 WHERE
-    DATE(limit_date, 'localtime') = DATE('now', 'localtime');
+    DATE(limit_date) = DATE('now', 'localtime');
 -- name: GetWeekdayHours :many
 SELECT
     *
